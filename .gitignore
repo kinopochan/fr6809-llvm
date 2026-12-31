@@ -1,0 +1,7 @@
+/llvm-project/
+/lwtools/
+/lib/build/
+/test/build/
+/dist/
+/*.bin
+__pycache__/

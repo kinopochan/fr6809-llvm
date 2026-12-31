@@ -1,0 +1,6 @@
+; Far-function link: the function is based at the code-window base ($3000); the
+; rtabs section (resident-symbol address stubs, all `equ`, zero bytes) is based
+; at 0 so its values are taken verbatim. The entry symbol is given on the lwlink
+; command line (-e) per far function.
+section rtabs load 0x0000
+section .text load 0x3000

@@ -1,0 +1,259 @@
+diff --git a/clang/lib/Basic/CMakeLists.txt b/clang/lib/Basic/CMakeLists.txt
+index 350c77696..5b48b0fbc 100644
+--- a/clang/lib/Basic/CMakeLists.txt
++++ b/clang/lib/Basic/CMakeLists.txt
+@@ -102,6 +102,7 @@ add_clang_library(clangBasic
+   Targets/BPF.cpp
+   Targets/CSKY.cpp
+   Targets/DirectX.cpp
++  Targets/FR6809.cpp
+   Targets/Hexagon.cpp
+   Targets/Lanai.cpp
+   Targets/LoongArch.cpp
+diff --git a/clang/lib/Basic/Targets.cpp b/clang/lib/Basic/Targets.cpp
+index ed88ae717..c5ab7dd52 100644
+--- a/clang/lib/Basic/Targets.cpp
++++ b/clang/lib/Basic/Targets.cpp
+@@ -22,6 +22,7 @@
+ #include "Targets/CSKY.h"
+ #include "Targets/DirectX.h"
+ #include "Targets/Hexagon.h"
++#include "Targets/FR6809.h"
+ #include "Targets/Lanai.h"
+ #include "Targets/LoongArch.h"
+ #include "Targets/M68k.h"
+@@ -281,6 +282,9 @@ std::unique_ptr<TargetInfo> AllocateTarget(const llvm::Triple &Triple,
+   case llvm::Triple::bpfel:
+     return std::make_unique<BPFTargetInfo>(Triple, Opts);
+ 
++  case llvm::Triple::fr6809:
++    return std::make_unique<FR6809TargetInfo>(Triple, Opts);
++
+   case llvm::Triple::msp430:
+     return std::make_unique<MSP430TargetInfo>(Triple, Opts);
+ 
+diff --git a/clang/lib/CodeGen/CMakeLists.txt b/clang/lib/CodeGen/CMakeLists.txt
+index 75b2f5826..f29a0817d 100644
+--- a/clang/lib/CodeGen/CMakeLists.txt
++++ b/clang/lib/CodeGen/CMakeLists.txt
+@@ -145,6 +145,7 @@ add_clang_library(clangCodeGen
+   Targets/Lanai.cpp
+   Targets/LoongArch.cpp
+   Targets/M68k.cpp
++  Targets/FR6809.cpp
+   Targets/MSP430.cpp
+   Targets/Mips.cpp
+   Targets/NVPTX.cpp
+diff --git a/clang/lib/CodeGen/CodeGenModule.cpp b/clang/lib/CodeGen/CodeGenModule.cpp
+index 41049d851..29060928a 100644
+--- a/clang/lib/CodeGen/CodeGenModule.cpp
++++ b/clang/lib/CodeGen/CodeGenModule.cpp
+@@ -225,6 +225,9 @@ createTargetCodeGenInfo(CodeGenModule &CGM) {
+   case llvm::Triple::nvptx64:
+     return createNVPTXTargetCodeGenInfo(CGM);
+ 
++  case llvm::Triple::fr6809:
++    return createFR6809TargetCodeGenInfo(CGM);
++
+   case llvm::Triple::msp430:
+     return createMSP430TargetCodeGenInfo(CGM);
+ 
+diff --git a/clang/lib/CodeGen/TargetInfo.h b/clang/lib/CodeGen/TargetInfo.h
+index 9405cf012..5c119bac4 100644
+--- a/clang/lib/CodeGen/TargetInfo.h
++++ b/clang/lib/CodeGen/TargetInfo.h
+@@ -532,6 +532,9 @@ createMIPSTargetCodeGenInfo(CodeGenModule &CGM, bool IsOS32);
+ std::unique_ptr<TargetCodeGenInfo>
+ createWindowsMIPSTargetCodeGenInfo(CodeGenModule &CGM, bool IsOS32);
+ 
++std::unique_ptr<TargetCodeGenInfo>
++createFR6809TargetCodeGenInfo(CodeGenModule &CGM);
++
+ std::unique_ptr<TargetCodeGenInfo>
+ createMSP430TargetCodeGenInfo(CodeGenModule &CGM);
+ 
+diff --git a/llvm/include/llvm/BinaryFormat/ELF.h b/llvm/include/llvm/BinaryFormat/ELF.h
+index 72cded684..2cbe3d52e 100644
+--- a/llvm/include/llvm/BinaryFormat/ELF.h
++++ b/llvm/include/llvm/BinaryFormat/ELF.h
+@@ -225,6 +225,7 @@ enum {
+   EM_CR = 103,           // National Semiconductor CompactRISC microprocessor
+   EM_F2MC16 = 104,       // Fujitsu F2MC16
+   EM_MSP430 = 105,       // Texas Instruments embedded microcontroller msp430
++  EM_FR6809 = 0x6809, // FR6809 (doremi, 非公式番号)
+   EM_BLACKFIN = 106,     // Analog Devices Blackfin (DSP) processor
+   EM_SE_C33 = 107,       // S1C33 Family of Seiko Epson processors
+   EM_SEP = 108,          // Sharp embedded microprocessor
+@@ -1032,6 +1033,11 @@ enum {
+ #include "ELFRelocs/MSP430.def"
+ };
+ 
++// ELF Relocation types for FR6809
++enum {
++#include "ELFRelocs/FR6809.def"
++};
++
+ // ELF Relocation type for VE.
+ enum {
+ #include "ELFRelocs/VE.def"
+@@ -1230,6 +1236,7 @@ enum : unsigned {
+   SHT_MIPS_ABIFLAGS = 0x7000002a, // ABI information.
+ 
+   SHT_MSP430_ATTRIBUTES = 0x70000003U,
++  SHT_FR6809_ATTRIBUTES = 0x70000003U, // FR6809 (doremi) attributes (msp430 と同値で可、 別EM下なので衝突せず)
+ 
+   SHT_RISCV_ATTRIBUTES = 0x70000003U,
+ 
+diff --git a/llvm/include/llvm/IR/CallingConv.h b/llvm/include/llvm/IR/CallingConv.h
+index 249c512dd..0344591cf 100644
+--- a/llvm/include/llvm/IR/CallingConv.h
++++ b/llvm/include/llvm/IR/CallingConv.h
+@@ -209,6 +209,10 @@ namespace CallingConv {
+     /// convention using additional registers.
+     MSP430_BUILTIN = 94,
+ 
++    /// FR6809 (doremi) calling conventions
++    FR6809_INTR = 128,
++    FR6809_BUILTIN = 129,
++
+     /// Used for AMDPAL vertex shader if tessellation is in use.
+     AMDGPU_LS = 95,
+ 
+diff --git a/llvm/include/llvm/TargetParser/Triple.h b/llvm/include/llvm/TargetParser/Triple.h
+index 2fb28cfda..da88ab1fe 100644
+--- a/llvm/include/llvm/TargetParser/Triple.h
++++ b/llvm/include/llvm/TargetParser/Triple.h
+@@ -69,6 +69,7 @@ public:
+     mips64,      // MIPS64: mips64, mips64r6, mipsn32, mipsn32r6
+     mips64el,    // MIPS64EL: mips64el, mips64r6el, mipsn32el, mipsn32r6el
+     msp430,      // MSP430: msp430
++    fr6809,      // FR6809: doremi の自作 6809 + MMR (big-endian)
+     ppc,         // PPC: powerpc
+     ppcle,       // PPCLE: powerpc (little endian)
+     ppc64,       // PPC64: powerpc64, ppu
+diff --git a/llvm/lib/Analysis/IVUsers.cpp b/llvm/lib/Analysis/IVUsers.cpp
+index fb7778e9e..947ec24e8 100644
+--- a/llvm/lib/Analysis/IVUsers.cpp
++++ b/llvm/lib/Analysis/IVUsers.cpp
+@@ -154,7 +154,10 @@ bool IVUsers::AddUsersIfInteresting(Instruction *I) {
+   // Also avoid creating IVs of non-native types. For example, we don't want a
+   // 64-bit IV in 32-bit code just because the loop has one 64-bit cast.
+   uint64_t Width = SE->getTypeSizeInBits(I->getType());
+-  if (Width > 64 || !DL.isLegalInteger(Width))
++  // The width of a pointer's index is fine even when it is not a native integer
++  // (FR6809: 32-bit pointers, 8/16-bit integers): addresses are what LSR is for.
++  if (Width > 64 ||
++      (!DL.isLegalInteger(Width) && Width != DL.getIndexSizeInBits(0)))
+     return false;
+ 
+   // Don't attempt to promote ephemeral values to indvars. They will be removed
+diff --git a/llvm/lib/Support/CMakeLists.txt b/llvm/lib/Support/CMakeLists.txt
+index 9e8915989..e160450b9 100644
+--- a/llvm/lib/Support/CMakeLists.txt
++++ b/llvm/lib/Support/CMakeLists.txt
+@@ -230,6 +230,8 @@ add_llvm_component_library(LLVMSupport
+   MD5.cpp
+   MSP430Attributes.cpp
+   MSP430AttributeParser.cpp
++  FR6809Attributes.cpp
++  FR6809AttributeParser.cpp
+   Mustache.cpp
+   NativeFormatting.cpp
+   OptimizedStructLayout.cpp
+diff --git a/llvm/lib/TargetParser/TargetDataLayout.cpp b/llvm/lib/TargetParser/TargetDataLayout.cpp
+index a2125eeb8..7bf3cee5f 100644
+--- a/llvm/lib/TargetParser/TargetDataLayout.cpp
++++ b/llvm/lib/TargetParser/TargetDataLayout.cpp
+@@ -592,6 +592,8 @@ std::string Triple::computeDataLayout(StringRef ABIName) const {
+     return computeMipsDataLayout(*this, ABIName);
+   case Triple::msp430:
+     return "e-m:e-p:16:16-i32:16-i64:16-f32:16-f64:16-a:8-n8:16-S16";
++  case Triple::fr6809:
++    return "E-m:e-p:32:16-i32:16-i64:16-f32:16-f64:16-v64:16-a:8-n8:16-S16";
+   case Triple::ppc:
+   case Triple::ppcle:
+   case Triple::ppc64:
+diff --git a/llvm/lib/TargetParser/Triple.cpp b/llvm/lib/TargetParser/Triple.cpp
+index 4cca24b52..bff43c891 100644
+--- a/llvm/lib/TargetParser/Triple.cpp
++++ b/llvm/lib/TargetParser/Triple.cpp
+@@ -80,6 +80,8 @@ StringRef Triple::getArchTypeName(ArchType Kind) {
+     return "mipsel";
+   case msp430:
+     return "msp430";
++  case fr6809:
++    return "fr6809";
+   case nvptx64:
+     return "nvptx64";
+   case nvptx:
+@@ -675,6 +677,7 @@ Triple::ArchType Triple::getArchTypeForLLVMName(StringRef Name) {
+       .Case("mips64", mips64)
+       .Case("mips64el", mips64el)
+       .Case("msp430", msp430)
++      .Case("fr6809", fr6809)
+       .Case("ppc64", ppc64)
+       .Case("ppc32", ppc)
+       .Case("ppc", ppc)
+@@ -823,6 +826,7 @@ Triple::ArchType Triple::parseArch(StringRef ArchName) {
+           .Case("avr", Triple::avr)
+           .Case("m68k", Triple::m68k)
+           .Case("msp430", Triple::msp430)
++          .Case("fr6809", Triple::fr6809)
+           .Cases({"mips", "mipseb", "mipsallegrex", "mipsisa32r6", "mipsr6"},
+                  Triple::mips)
+           .Cases({"mipsel", "mipsallegrexel", "mipsisa32r6el", "mipsr6el"},
+@@ -1218,6 +1222,7 @@ static Triple::ObjectFormatType getDefaultFormat(const Triple &T) {
+   case Triple::mips64el:
+   case Triple::mips:
+   case Triple::msp430:
++  case Triple::fr6809:
+   case Triple::nvptx64:
+   case Triple::nvptx:
+   case Triple::ppc64le:
+@@ -1976,6 +1981,7 @@ unsigned Triple::getArchPointerBitWidth(llvm::Triple::ArchType Arch) {
+   case llvm::Triple::aarch64_32:
+   case llvm::Triple::amdil:
+   case llvm::Triple::arc:
++  case llvm::Triple::fr6809:
+   case llvm::Triple::arm:
+   case llvm::Triple::armeb:
+   case llvm::Triple::csky:
+@@ -2079,6 +2085,7 @@ Triple Triple::get32BitArchVariant() const {
+   case Triple::bpfeb:
+   case Triple::bpfel:
+   case Triple::msp430:
++  case Triple::fr6809:
+   case Triple::systemz:
+   case Triple::ve:
+     T.setArch(UnknownArch);
+@@ -2197,6 +2204,7 @@ Triple Triple::get64BitArchVariant() const {
+   case Triple::lanai:
+   case Triple::m68k:
+   case Triple::msp430:
++  case Triple::fr6809:
+   case Triple::r600:
+   case Triple::shave:
+   case Triple::sparcel:
+@@ -2725,6 +2733,7 @@ ExceptionHandling Triple::getDefaultExceptionHandling() const {
+   case Triple::lanai:
+   case Triple::m68k:
+   case Triple::msp430:
++  case Triple::fr6809:
+   case Triple::systemz:
+   case Triple::xcore:
+   case Triple::xtensa:
+diff --git a/llvm/lib/Transforms/Scalar/IndVarSimplify.cpp b/llvm/lib/Transforms/Scalar/IndVarSimplify.cpp
+index c92efadde..4733ae4e5 100644
+--- a/llvm/lib/Transforms/Scalar/IndVarSimplify.cpp
++++ b/llvm/lib/Transforms/Scalar/IndVarSimplify.cpp
+@@ -960,7 +960,9 @@ static PHINode *FindLoopCounter(Loop *L, BasicBlock *ExitingBB,
+     // AR may be wider than BECount. With eq/ne tests overflow is immaterial.
+     // AR may not be a narrower type, or we may never exit.
+     uint64_t PhiWidth = SE->getTypeSizeInBits(AR->getType());
+-    if (PhiWidth < BCWidth || !DL.isLegalInteger(PhiWidth))
++    // (The width of a pointer's index will do too: FR6809, see IVUsers.cpp.)
++    if (PhiWidth < BCWidth ||
++        (!DL.isLegalInteger(PhiWidth) && PhiWidth != DL.getIndexSizeInBits(0)))
+       continue;
+ 
+     // Avoid reusing a potentially undef value to compute other values that may

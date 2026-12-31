@@ -1,0 +1,23 @@
+; lwlink script for the doremi flat image. The boot ROM loads the raw binary to
+; $1000 and jumps there, so .text must start at $1000 with crt0's _start first.
+; .data follows contiguously (globals are part of the loaded image).
+; The boot ROM jmps $1000, so the startup code (_start, in section .start) must
+; be the very first byte. It gets its own section pinned at $1000, ahead of
+; .text -- otherwise library-pulled runtime objects (via -lfr6809_rt) land at
+; the section base and displace _start (lwlink lays archive members first).
+section .start load 0x1000
+section .text
+section .data
+; The far staging table + embedded blobs go LAST (after .data) so that growing
+; them between the pinning pass and the final pass cannot shift any resident
+; code (.text) or data (.data) address -- a far blob references resident symbols
+; by their pinned pass-1 addresses, so those must not move.
+section .farstage
+; Absolute symbols (block numbers for __farblk_<fn>, all `equ`, zero bytes).
+; Loaded at 0 so their values are taken verbatim rather than relocated by the
+; .text base -- the same trick far.link uses for resident-address stubs.
+; `farabs` is the manual-demo name (farname_boot.s); `rtabs` is what the driver
+; (farlink.py) and far.link share for generated absolute symbols.
+section farabs load 0x0000
+section rtabs  load 0x0000
+entry _start
