@@ -21,6 +21,19 @@ This repository holds only what we added. `build.sh` fetches the exact upstream 
 
 Base: LLVM 23 development, commit `3b63f045b9a994e275d8fd186f2de96939c38378` (2026-06-12).
 
+## Get the built compiler
+
+For x86-64 Linux with glibc 2.38 or later (Ubuntu 24.04 and WSL2 with it are fine), take the archive from
+[Releases](https://github.com/kinopochan/fr6809-llvm/releases). It needs Python 3, and curl, make and a C compiler for `get_lwtools.sh`,
+which fetches and builds the assembler. Nothing is installed; delete the directory to remove it.
+
+    tar xf fr6809-llvm-*-linux-x86_64.tar.xz
+    cd fr6809-llvm-*-linux-x86_64
+    ./get_lwtools.sh
+    ./cc.sh hello examples/hello.c
+
+`hello.bin` runs on the emulator of [fr6809](https://github.com/kinopochan/fr6809): `emu/build.sh`, then `emu/emu hello.bin`.
+
 ## Build and try
 
 You need git, CMake, Ninja, Python 3, curl, make and a C++ compiler. Tested on x86-64 Linux.
@@ -98,7 +111,10 @@ LWTOOLS (GPL) is not included; it is fetched from its own site.
 `_Float16` (半精度の小数) とそのベクトルは、どれみでは専用の回路で計算します。`fr6809` の小さな機械には回路が無いので、`cc.sh` は
 ソフトで計算する設定 (`+softfp16`) にしてあります。遅いだけで、答えは同じです。
 
-使い方は上のとおりです。`build.sh` が LLVM の本家から決まった版を取ってきて、重ねて組みます。
+組み済みのコンパイラが [Releases](https://github.com/kinopochan/fr6809-llvm/releases) にあります (Ubuntu 24.04 くらい新しい Linux 用。WSL2 でも使えます)。
+広げて `./get_lwtools.sh` でアセンブラを取ってくれば、すぐ使えます。
+
+自分で組むときは、`build.sh` が LLVM の本家から決まった版を取ってきて、重ねて組みます。
 
 ライセンスは、LLVM に足した分が LLVM と同じ (Apache 2.0 + LLVM 例外)、ほかは 0BSD です。
 

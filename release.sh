@@ -14,6 +14,7 @@ rm -rf "$D"; mkdir -p "$D/bin" "$D/lib/clang" "$D/builtins"
 cp -L $B/bin/clang "$D/bin/clang"; strip "$D/bin/clang"; cp -r $B/lib/clang/* "$D/lib/clang/"
 cp $P/compiler-rt/lib/builtins/*.{c,h,inc} "$D/builtins/"; cp $P/compiler-rt/LICENSE.TXT "$D/builtins/"
 rm -rf lib/build; ./cc.sh
+sed -i "/^[[:space:]]*\.\(file\|ident\)[[:space:]]/d" lib/build/*.s        # 組んだ場所のフォルダ名を残さない
 cp -r README.md LICENSE LICENSE-0BSD cc.sh get_lwtools.sh examples runtime lib "$D/"; find "$D" -name __pycache__ -prune -exec rm -rf {} +
 echo "$V, LLVM $(cat $P/.fr6809-base), $(git rev-parse --short HEAD 2> /dev/null)" > "$D/VERSION"
 tar -C dist --sort=name --owner=0 --group=0 --numeric-owner -I 'xz -T0 -9' -cf "dist/$N.tar.xz" "$N"

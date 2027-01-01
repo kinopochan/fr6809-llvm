@@ -8,7 +8,7 @@ RT=$L/compiler-rt/lib/builtins; [ -d "$D/builtins" ] && RT=$D/builtins; O=$D/lib
 CF=(-target fr6809 -Xclang -target-feature -Xclang +int32 -Xclang -target-feature -Xclang +softfp16 -nostdlibinc -isystem "$D/lib/include" -ffunction-sections -O2)
 if [ ! -f "$O/ok" ]; then mkdir -p "$O"; rm -f "$O"/*.s                # 小数などの計算は compiler-rt から。足し引き掛けの double は runtime/softdf.s
   (ls "$D"/lib/*.c; cd "$RT"; ls "$PWD"/*.c | grep -E '/((add|sub|mul|div)[sd]f3|fix(uns)?[sd]f[sd]i|float(un)?[sd]i[sd]f|extend(sfdf|hfsf)2|trunc(dfsf|sfhf|dfhf)2|fp_mode|muldi3|(mul|div)[sd]c3|powi[sd]f2|bswap[sd]i2|(abs|neg|add|sub|mul)v[sd]i[23]|mulo[sd]i4|ash[lr]di3|lshrdi3|u?cmpdi2)\.c$' | grep -vE '/(add|sub|mul)df3\.c$') |
-    xargs -P "$(nproc)" -I{} sh -c 'o=$1; shift; "$@" -ffreestanding -fno-builtin -w -S "{}" -o "$o/$(basename "{}" .c).s"' sh "$O" "$B/clang" "${CF[@]}" "-I$RT"
+    xargs -P "$(nproc)" -I{} sh -c 'o=$1; shift; "$@" -ffreestanding -fno-builtin -w -S "{}" -o "$o/$(basename "{}" .c).s"' sh "$O" "$B/clang" "${CF[@]}" "-ffile-prefix-map=$D/=" "-I$RT"
   cp "$D/runtime/softdf.s" "$O/"; touch "$O/ok"
 fi
 [ $# = 0 ] && exit
